@@ -16,19 +16,19 @@ public class MainVerticle extends VerticleBase {
 
     private final PostsHandler postHandlers;
     private final DataInitializer dataInitializer;
+    private final AppConfig appConfig;
 
     private HttpServer server;
 
-    public MainVerticle(PostsHandler postHandlers, DataInitializer dataInitializer) {
+    public MainVerticle(PostsHandler postHandlers, DataInitializer dataInitializer, AppConfig appConfig) {
         this.postHandlers = postHandlers;
         this.dataInitializer = dataInitializer;
+        this.appConfig = appConfig;
     }
 
     @Override
     public Future<?> start() throws Exception {
         LOGGER.log(Level.INFO, "Starting HTTP server...");
-
-        var appConfig = AppConfig.from(config());
 
         var router = routes(postHandlers);
 
