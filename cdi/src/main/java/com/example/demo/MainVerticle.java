@@ -5,25 +5,31 @@ import io.vertx.core.VerticleBase;
 import io.vertx.core.http.HttpServer;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.handler.BodyHandler;
-import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.context.Dependent;
 import jakarta.inject.Inject;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-@ApplicationScoped
+@Dependent
 public class MainVerticle extends VerticleBase {
     private static final Logger LOGGER = Logger.getLogger(MainVerticle.class.getName());
 
     private final PostsHandler postsHandler;
     private final DataInitializer dataInitializer;
+    private final HttpListenPort listenPort;
 
     private HttpServer server;
 
     @Inject
-    public MainVerticle(PostsHandler postsHandler, DataInitializer dataInitializer) {
+    public MainVerticle(
+        PostsHandler postsHandler,
+        DataInitializer dataInitializer,
+        HttpListenPort listenPort
+    ) {
         this.postsHandler = postsHandler;
         this.dataInitializer = dataInitializer;
+        this.listenPort = listenPort;
     }
 
     @Override
@@ -40,6 +46,7 @@ public class MainVerticle extends VerticleBase {
                 .listen(appConfig.httpPort())
                 .onSuccess(s -> {
                     this.server = s;
+                    listenPort.set(s.actualPort());
                     LOGGER.log(Level.INFO, "HTTP server started on port " + s.actualPort());
                 })
                 .onFailure(event -> LOGGER.log(Level.SEVERE, "Failed to start HTTP server:" + event.getMessage()))

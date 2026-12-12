@@ -9,6 +9,7 @@ import io.vertx.rxjava3.core.Vertx;
 import io.vertx.rxjava3.ext.web.client.WebClient;
 import io.vertx.rxjava3.ext.web.codec.BodyCodec;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -20,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(OrderAnnotation.class)
 @ExtendWith(VertxExtension.class)
 public class TestMainVerticle {
     private static final Logger LOGGER = Logger.getLogger(TestMainVerticle.class.getName());
@@ -61,20 +63,7 @@ public class TestMainVerticle {
     }
 
     @Test
-    void testHello(VertxTestContext testContext) {
-        client.get("/hello")
-            .as(BodyCodec.string())
-            .rxSend()
-            .subscribe(
-                response -> testContext.verify(() -> {
-                    assertThat(response.body()).contains("Hello");
-                    testContext.completeNow();
-                }),
-                testContext::failNow
-            );
-    }
-
-    @Test
+    @Order(1)
     void testGetAll(VertxTestContext testContext) {
         client.get("/posts")
             .as(BodyCodec.jsonArray())
@@ -89,6 +78,22 @@ public class TestMainVerticle {
     }
 
     @Test
+    @Order(2)
+    void testHello(VertxTestContext testContext) {
+        client.get("/hello")
+            .as(BodyCodec.string())
+            .rxSend()
+            .subscribe(
+                response -> testContext.verify(() -> {
+                    assertThat(response.body()).contains("Hello");
+                    testContext.completeNow();
+                }),
+                testContext::failNow
+            );
+    }
+
+    @Test
+    @Order(3)
     void testCreatPost(VertxTestContext testContext) {
         client.post("/posts")
             .putHeader("Content-Type", "application/json")

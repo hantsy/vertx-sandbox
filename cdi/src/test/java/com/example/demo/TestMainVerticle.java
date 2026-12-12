@@ -65,9 +65,7 @@ public class TestMainVerticle {
     VerticleFactory factory;
 
     @Inject
-    MainVerticle mainVerticle;
-
-    int httpPort;
+    HttpListenPort listenPort;
 
     @BeforeAll
     public void setupAll(VertxTestContext testContext) {
@@ -77,7 +75,6 @@ public class TestMainVerticle {
         vertx.deployVerticle(factory.prefix() + ":" + MainVerticle.class.getName(), options)
             .onSuccess(id -> {
                 LOGGER.info("deployed:" + id);
-                httpPort = mainVerticle.actualPort();
                 testContext.completeNow();
             })
             .onFailure(testContext::failNow);
@@ -93,7 +90,7 @@ public class TestMainVerticle {
     void testGetAll(VertxTestContext testContext) {
         LOGGER.log(Level.INFO, "running test: {0}", "testGetAll");
         var options = new HttpClientOptions()
-            .setDefaultPort(httpPort);
+            .setDefaultPort(listenPort.port());
         var client = vertx.createHttpClient(options);
 
         client.request(HttpMethod.GET, "/posts")
