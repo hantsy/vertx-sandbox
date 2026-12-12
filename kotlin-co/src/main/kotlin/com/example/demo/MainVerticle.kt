@@ -1,5 +1,6 @@
 package com.example.demo
 
+import io.vertx.core.http.HttpServer
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.kotlin.core.http.httpServerOptionsOf
@@ -9,9 +10,7 @@ import io.vertx.kotlin.coroutines.CoroutineRouterSupport
 import io.vertx.kotlin.coroutines.CoroutineVerticle
 import io.vertx.kotlin.coroutines.coAwait
 import io.vertx.pgclient.PgBuilder
-import io.vertx.pgclient.PgConnectOptions
 import io.vertx.sqlclient.Pool
-import io.vertx.sqlclient.PoolOptions
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.logging.Level
@@ -22,11 +21,6 @@ class MainVerticle : CoroutineVerticle(), CoroutineRouterSupport {
     companion object {
         private val LOGGER = Logger.getLogger(MainVerticle::class.java.name)
 
-        /**
-         * Configure logging from logging.properties file.
-         * When using custom JUL logging properties, named it to vertx-default-jul-logging.properties
-         * or set java.util.logging.config.file system property to locate the properties file.
-         */
         @Throws(IOException::class)
         private fun setupLogging() {
             MainVerticle::class.java.getResourceAsStream("/logging.properties")
@@ -34,47 +28,37 @@ class MainVerticle : CoroutineVerticle(), CoroutineRouterSupport {
         }
     }
 
+    private var server: HttpServer? = null
+
     override suspend fun start() {
         LOGGER.log(Level.INFO, "Starting HTTP server...")
-        //setupLogging();
 
-        //Create a PgPool instance
-        val pgPool = pgPool()
-
-        //Creating PostRepository
+        val appConfig = AppConfig.from(config)
+        val pgPool = pgPool(appConfig)
         val postRepository = PostRepository(pgPool)
-
-        //Creating PostHandler
         val postHandlers = PostsHandler(postRepository)
-
-        // Initializing the sample data
         val initializer = DataInitializer(pgPool)
-        initializer.run()
 
-        // Configure routes
+        initializer.init()
+
         val router = routes(postHandlers)
 
-        // Create the HTTP server
         val options = httpServerOptionsOf(idleTimeout = 5, idleTimeoutUnit = TimeUnit.MINUTES, logActivity = true)
-        val result = vertx.createHttpServer(options) // Handle every request using the router
-            .requestHandler(router) // Start listening
-            .listen(8888) // Print the port
-            // .onComplete { println("HttpSever started at ${it.result().actualPort()}") }
+        server = vertx.createHttpServer(options)
+            .requestHandler(router)
+            .listen(appConfig.httpPort)
             .coAwait()
-        LOGGER.log(Level.FINEST, "HttpServer started at ${result.actualPort()}")
+        LOGGER.log(Level.INFO, "HTTP server started on port ${server?.actualPort()}")
     }
+
+    fun actualPort(): Int = server?.actualPort() ?: -1
 
     override suspend fun stop() {
         super.stop()
     }
 
-    //create routes
     private suspend fun routes(handlers: PostsHandler): Router {
-
-        // Create a Router
         val router = Router.router(vertx)
-        // register BodyHandler globally.
-        //router.route().handler(BodyHandler.create());
 
         router.get("/posts")
             .produces("application/json")
@@ -95,7 +79,6 @@ class MainVerticle : CoroutineVerticle(), CoroutineRouterSupport {
                 handlers.getById(it)
             }
 
-
         router.put("/posts/:id")
             .consumes("application/json")
             .handler(BodyHandler.create())
@@ -113,9 +96,9 @@ class MainVerticle : CoroutineVerticle(), CoroutineRouterSupport {
                 it.response()
                     .setStatusCode(404)
                     .end(
-                        json {// an example using JSON DSL
+                        json {
                             obj(
-                                "message" to "${it.failure().message}",
+                                "message" to "${it.failure()?.message}",
                                 "code" to "not_found"
                             )
                         }.toString()
@@ -128,24 +111,10 @@ class MainVerticle : CoroutineVerticle(), CoroutineRouterSupport {
         return router
     }
 
-    private fun pgPool(): Pool {
-        val connectOptions = PgConnectOptions()
-            .setPort(5432)
-            .setHost("localhost")
-            .setDatabase("blogdb")
-            .setUser("user")
-            .setPassword("password")
-
-        // Pool Options
-        val poolOptions = PoolOptions().setMaxSize(5)
-
-        // Create the pool from the data object
-        return PgBuilder.pool()
-            //.withConnectHandler(connectHandler)
-            .with(poolOptions)
-            .connectingTo(connectOptions)
+    private fun pgPool(appConfig: AppConfig): Pool =
+        PgBuilder.pool()
+            .with(appConfig.poolOptions())
+            .connectingTo(appConfig.pgConnectOptions())
             .using(vertx)
             .build()
-    }
-
 }

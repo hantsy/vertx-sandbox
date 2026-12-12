@@ -2,7 +2,7 @@ package com.example.demo;
 
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.vertx.core.AbstractVerticle;
-import io.vertx.core.VerticleBase;
+import io.vertx.mutiny.core.http.HttpServer;
 import io.vertx.mutiny.ext.web.Router;
 import io.vertx.mutiny.ext.web.handler.BodyHandler;
 import org.springframework.stereotype.Component;
@@ -14,53 +14,42 @@ import java.util.logging.Logger;
 public class MainVerticle extends AbstractVerticle {
     private static final Logger LOGGER = Logger.getLogger(MainVerticle.class.getName());
 
-
     private final PostsHandler postHandlers;
+    private final DataInitializer initializer;
+    private final AppConfig appConfig;
 
-    public MainVerticle(PostsHandler postHandlers) {
+    private HttpServer server;
+
+    public MainVerticle(PostsHandler postHandlers, DataInitializer initializer, AppConfig appConfig) {
         this.postHandlers = postHandlers;
+        this.initializer = initializer;
+        this.appConfig = appConfig;
     }
 
     @Override
     public Uni<Void> asyncStart() {
         LOGGER.log(Level.INFO, "Starting HTTP server...");
-        //setupLogging();
 
-        //Create a PgPool instance
-        //var pgPool = pgPool();
-
-        //Creating PostRepository
-        //var postRepository = PostRepository.create(pgPool);
-
-        //Creating PostHandler
-        //var postHandlers = PostsHandler.create(postRepository);
-
-        // Initializing the sample data
-//        var initializer = DataInitializer.create(pgPool);
-//        initializer.run();
-
-        // Configure routes
         var router = routes(postHandlers);
 
-        // Create the HTTP server
-        return vertx.createHttpServer()
-            // Handle every request using the router
-            .requestHandler(router)
-            // Start listening
-            .listen(8888)
-            // Print the port
-            .onItem().invoke(() -> LOGGER.info("Http server is listening on http://127.0.0.1:8888"))
-            .onFailure().invoke(Throwable::printStackTrace)
-            .replaceWithVoid();
+        return initializer.init()
+            .chain(() -> vertx.createHttpServer()
+                .requestHandler(router)
+                .listen(appConfig.httpPort())
+                .onItem().invoke(s -> {
+                    this.server = s;
+                    LOGGER.log(Level.INFO, "HTTP server started on port: {0}", s.actualPort());
+                })
+                .replaceWithVoid()
+            );
     }
 
-    //create routes
-    private Router routes(PostsHandler handlers) {
+    public int actualPort() {
+        return server == null ? -1 : server.actualPort();
+    }
 
-        // Create a Router
+    private Router routes(PostsHandler handlers) {
         Router router = Router.router(vertx);
-        // register BodyHandler globally.
-        //router.route().handler(BodyHandler.create());
         router.get("/posts").produces("application/json")
             .handler(handlers::all);
         router.post("/posts").consumes("application/json")
@@ -75,25 +64,8 @@ public class MainVerticle extends AbstractVerticle {
         router.delete("/posts/:id")
             .handler(handlers::delete);
 
-        // Alternatively, use a respond to receive a function using RoutingContext as input arguments.
-        // see: https://github.com/vertx-howtos/hibernate-reactive-howto/blob/master/src/main/java/io/vertx/howtos/hr/MainVerticle.java
-        /*router.get("/posts").produces("application/json")
-            .respond(handlers::all);
-        router.post("/posts").consumes("application/json")
-            .handler(BodyHandler.create())
-            .respond(handlers::save);
-        router.get("/posts/:id").produces("application/json")
-            .respond(handlers::get)
-            .failureHandler(frc -> frc.response().setStatusCode(404).end());
-        router.put("/posts/:id").consumes("application/json")
-            .handler(BodyHandler.create())
-            .respond(handlers::update);
-        router.delete("/posts/:id")
-            .respond(handlers::delete);*/
-
         router.get("/hello").handler(rc -> rc.response().end("Hello from my route"));
 
         return router;
     }
-
 }

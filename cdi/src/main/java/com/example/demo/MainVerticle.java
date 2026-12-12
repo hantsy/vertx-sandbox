@@ -2,9 +2,9 @@ package com.example.demo;
 
 import io.vertx.core.Future;
 import io.vertx.core.VerticleBase;
+import io.vertx.core.http.HttpServer;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.handler.BodyHandler;
-import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.Dependent;
 import jakarta.inject.Inject;
 
@@ -15,47 +15,39 @@ import java.util.logging.Logger;
 public class MainVerticle extends VerticleBase {
     private static final Logger LOGGER = Logger.getLogger(MainVerticle.class.getName());
 
+    private final PostsHandler postsHandler;
+    private final DataInitializer dataInitializer;
 
-    private PostsHandler postsHandler;
-
-    public MainVerticle() {
-    }
+    private HttpServer server;
 
     @Inject
-    public MainVerticle(PostsHandler postHandlers) {
-        this.postsHandler = postHandlers;
+    public MainVerticle(PostsHandler postsHandler, DataInitializer dataInitializer) {
+        this.postsHandler = postsHandler;
+        this.dataInitializer = dataInitializer;
     }
 
     @Override
     public Future<?> start() throws Exception {
         LOGGER.log(Level.INFO, "Starting HTTP server...");
-        //setupLogging();
 
-        //Create a PgPool instance
-        //var pgPool = pgPool();
+        var appConfig = AppConfig.from(config());
 
-        //Creating PostRepository
-        //var postRepository = PostRepository.create(pgPool);
-
-        //Creating PostHandler
-        //var postHandlers = PostsHandler.create(postRepository);
-
-        // Initializing the sample data
-//        var initializer = DataInitializer.create(pgPool);
-//        initializer.run();
-
-        // Configure routes
         var router = routes(postsHandler);
 
-        // Create the HTTP server
-        return vertx.createHttpServer()
-            // Handle every request using the router
-            .requestHandler(router)
-            // Start listening
-            .listen(8888)
-            // Print the port
-            .onSuccess(server -> LOGGER.log(Level.INFO, "HTTP server started on port " + server.actualPort()))
-            .onFailure(event -> LOGGER.log(Level.SEVERE, "Failed to start HTTP server:" + event.getMessage()));
+        return dataInitializer.init()
+            .compose(v -> vertx.createHttpServer()
+                .requestHandler(router)
+                .listen(appConfig.httpPort())
+                .onSuccess(s -> {
+                    this.server = s;
+                    LOGGER.log(Level.INFO, "HTTP server started on port " + s.actualPort());
+                })
+                .onFailure(event -> LOGGER.log(Level.SEVERE, "Failed to start HTTP server:" + event.getMessage()))
+            );
+    }
+
+    public int actualPort() {
+        return server == null ? -1 : server.actualPort();
     }
 
     @Override
@@ -63,13 +55,9 @@ public class MainVerticle extends VerticleBase {
         return super.stop();
     }
 
-    //create routes
     private Router routes(PostsHandler handlers) {
 
-        // Create a Router
         Router router = Router.router(vertx);
-        // register BodyHandler globally.
-        //router.route().handler(BodyHandler.create());
         router.get("/posts").produces("application/json").handler(handlers::all);
         router.post("/posts").consumes("application/json").handler(BodyHandler.create()).handler(handlers::save);
         router.get("/posts/:id").produces("application/json").handler(handlers::get).failureHandler(frc -> frc.response().setStatusCode(404).end());

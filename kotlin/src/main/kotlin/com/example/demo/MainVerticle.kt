@@ -2,12 +2,11 @@ package com.example.demo
 
 import io.vertx.core.Future
 import io.vertx.core.VerticleBase
+import io.vertx.core.http.HttpServer
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.pgclient.PgBuilder
-import io.vertx.pgclient.PgConnectOptions
 import io.vertx.sqlclient.Pool
-import io.vertx.sqlclient.PoolOptions
 import java.io.IOException
 import java.util.logging.Level
 import java.util.logging.LogManager
@@ -17,11 +16,6 @@ class MainVerticle : VerticleBase() {
     companion object {
         private val LOGGER = Logger.getLogger(MainVerticle::class.java.name)
 
-        /**
-         * Configure logging from logging.properties file.
-         * When using custom JUL logging properties, named it to vertx-default-jul-logging.properties
-         * or set java.util.logging.config.file system property to locate the properties file.
-         */
         @Throws(IOException::class)
         private fun setupLogging() {
             MainVerticle::class.java.getResourceAsStream("/logging.properties")
@@ -29,44 +23,38 @@ class MainVerticle : VerticleBase() {
         }
     }
 
+    private var server: HttpServer? = null
+
     @Throws(Exception::class)
-    override fun start() : Future<*> {
+    override fun start(): Future<*> {
         LOGGER.log(Level.INFO, "Starting HTTP server...")
-        //setupLogging();
 
-        //Create a PgPool instance
-        val pgPool = pgPool()
-
-        //Creating PostRepository
+        val appConfig = AppConfig.from(config())
+        val pgPool = pgPool(appConfig)
         val postRepository = PostRepository(pgPool)
-
-        //Creating PostHandler
         val postHandlers = PostsHandler(postRepository)
-
-        // Initializing the sample data
         val initializer = DataInitializer(pgPool)
-
-        // Configure routes
         val router = routes(postHandlers)
 
-        // Create the HTTP server
-        return initializer.run()
+        return initializer.init()
             .compose {
-                vertx.createHttpServer() // Handle every request using the router
-                    .requestHandler(router) // Start listening
-                    .listen(8888) // Print the port
-                    .onSuccess { println("HTTP server started on port " + it.actualPort()) }
-                    .onFailure { println("Failed to start HTTP server:" + it.message) }
+                vertx.createHttpServer()
+                    .requestHandler(router)
+                    .listen(appConfig.httpPort)
+                    .onSuccess {
+                        server = it
+                        LOGGER.log(Level.INFO, "HTTP server started on port " + it.actualPort())
+                    }
+                    .onFailure {
+                        LOGGER.log(Level.SEVERE, "Failed to start HTTP server:" + (it.message ?: "unknown"))
+                    }
             }
     }
 
-    //create routes
-    private fun routes(handlers: PostsHandler): Router {
+    fun actualPort(): Int = server?.actualPort() ?: -1
 
-        // Create a Router
+    private fun routes(handlers: PostsHandler): Router {
         val router = Router.router(vertx)
-        // register BodyHandler globally.
-        //router.route().handler(BodyHandler.create());
         router.get("/posts")
             .produces("application/json")
             .handler { handlers.all(it) }
@@ -99,22 +87,10 @@ class MainVerticle : VerticleBase() {
         return router
     }
 
-    private fun pgPool(): Pool {
-        val connectOptions = PgConnectOptions()
-            .setPort(5432)
-            .setHost("localhost")
-            .setDatabase("blogdb")
-            .setUser("user")
-            .setPassword("password")
-
-        // Pool Options
-        val poolOptions = PoolOptions().setMaxSize(5)
-
-        // Create the pool from the data object
-        return PgBuilder.pool()
-            .with(poolOptions)
-            .connectingTo(connectOptions)
+    private fun pgPool(appConfig: AppConfig): Pool =
+        PgBuilder.pool()
+            .with(appConfig.poolOptions())
+            .connectingTo(appConfig.pgConnectOptions())
             .using(vertx)
             .build()
-    }
 }

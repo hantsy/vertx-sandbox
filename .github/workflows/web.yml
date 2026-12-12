@@ -17,17 +17,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_USER: user
-          POSTGRES_PASSWORD: password
-          POSTGRES_DB: blogdb
-        ports:
-          - 5432:5432
-        volumes:
-          - ${{ github.workspace }}/pg-initdb.d:/docker-entrypoint-initdb.d
     steps:
       - uses: actions/checkout@v7
       - name: Set up Java

@@ -2,13 +2,16 @@ package com.example.demo;
 
 import io.vertx.core.spi.VerticleFactory;
 import io.vertx.mutiny.core.Vertx;
+import jakarta.persistence.Persistence;
 import org.hibernate.reactive.mutiny.Mutiny;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
-import jakarta.persistence.Persistence;
+import java.util.HashMap;
+import java.util.Map;
 
 @Configuration
 @ComponentScan
@@ -18,8 +21,6 @@ public class DemoApplication {
         var context = new AnnotationConfigApplicationContext(DemoApplication.class);
         var vertx = context.getBean(Vertx.class);
         var factory = context.getBean(VerticleFactory.class);
-
-        // deploy MainVerticle via verticle identifier name
         vertx.deployVerticleAndAwait(factory.prefix() + ":" + MainVerticle.class.getName());
     }
 
@@ -31,8 +32,17 @@ public class DemoApplication {
     }
 
     @Bean
-    public Mutiny.SessionFactory sessionFactory() {
-        return Persistence.createEntityManagerFactory("blogPU")
+    public AppConfig appConfig(Environment environment) {
+        return AppConfig.from(environment);
+    }
+
+    @Bean
+    public Mutiny.SessionFactory sessionFactory(AppConfig appConfig) {
+        Map<String, Object> props = new HashMap<>();
+        props.put("jakarta.persistence.jdbc.url", appConfig.jdbcUrl());
+        props.put("jakarta.persistence.jdbc.user", appConfig.dbUser());
+        props.put("jakarta.persistence.jdbc.password", appConfig.dbPassword());
+        return Persistence.createEntityManagerFactory("blogPU", props)
             .unwrap(Mutiny.SessionFactory.class);
     }
 }

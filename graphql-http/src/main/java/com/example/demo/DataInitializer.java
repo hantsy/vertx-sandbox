@@ -18,7 +18,7 @@ public class DataInitializer {
         return new DataInitializer(client);
     }
 
-    public Future<Void> run() {
+    public Future<?> init() {
         log.info("Data initialization is starting...");
 
         var authorId = java.util.UUID.randomUUID();
@@ -42,7 +42,6 @@ public class DataInitializer {
                 .forEach(row -> log.info("saved data:{}", new Object[]{row.toJson()}))
             )
             .onSuccess(v -> log.info("Data initialization is complete..."))
-            .onFailure(throwable -> log.info("Data initialization failed: {}", throwable.getMessage()))
             .mapEmpty();
     }
 }

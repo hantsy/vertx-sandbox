@@ -20,7 +20,7 @@ public class DataInitializer {
         return new DataInitializer(client);
     }
 
-    public Completable run() {
+    public Completable init() {
         log.info("Data initialization is starting...");
 
         Tuple first = Tuple.of("Hello Vertx", "My first post of Vertx");
@@ -29,11 +29,15 @@ public class DataInitializer {
         return client
             .rxWithTransaction(
                 (SqlConnection tx) -> tx.query("DELETE FROM posts").rxExecute()
-                    .flatMap(result -> tx.preparedQuery("INSERT INTO posts (title, content) VALUES ($1, $2)").rxExecuteBatch(List.of(first, second)))
+                    .flatMap(result -> tx.preparedQuery("INSERT INTO posts (title, content) VALUES ($1, $2)")
+                        .rxExecuteBatch(List.of(first, second)))
+                    .flatMap(result -> tx.query("SELECT * FROM posts").rxExecute())
                     .toMaybe()
             )
-            .flatMapSingle(d -> client.query("SELECT * FROM posts").rxExecute())
-            .doOnSuccess(data -> data.forEach(row -> log.info("saved row: {}", row.toJson())))
+            .doOnSuccess(data -> {
+                data.forEach(row -> log.info("saved row: {}", row.toJson()));
+                log.info("Data initialization is done successfully...");
+            })
             .doOnError(err -> log.warn("failed to initializing: {}", err.getMessage()))
             .ignoreElement();
     }

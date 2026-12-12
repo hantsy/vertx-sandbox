@@ -17,7 +17,7 @@ public class DataInitializer {
     final CommentRepository comments;
     final AuthorRepository authors;
 
-    public Future<Void> run() {
+    public Future<?> init() {
         log.info("Data initialization is starting...");
 
         return cleanData()

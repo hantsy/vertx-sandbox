@@ -2,13 +2,11 @@ package com.example.demo
 
 import io.vertx.core.Future
 import io.vertx.sqlclient.*
-import java.util.logging.Level
 import java.util.logging.Logger
-import java.util.stream.StreamSupport
 
 class DataInitializer(private val client: Pool) {
 
-    fun run(): Future<Void> {
+    fun init(): Future<Void> {
         LOGGER.info("Data initialization is starting...")
         val first = Tuple.of("Hello Quarkus", "My first post of Quarkus")
         val second = Tuple.of("Hello Again, Quarkus", "My second post of Quarkus")
@@ -20,21 +18,16 @@ class DataInitializer(private val client: Pool) {
                             .executeBatch(listOf(first, second))
                     }
                     .flatMap {
-                        conn.query(
-                            "SELECT * FROM posts"
-                        ).execute()
+                        conn.query("SELECT * FROM posts").execute()
                     }
             }
-            .onSuccess { data: RowSet<Row?> ->
-                StreamSupport.stream(data.spliterator(), true)
-                    .forEach {
-                        LOGGER.log(Level.INFO, "saved data:{0}", it!!.toJson())
-                    }
+            .onComplete { ar ->
+                if (ar.succeeded()) {
+                    LOGGER.info("Data initialization is done successfully...")
+                } else {
+                    LOGGER.warning("Data initialization is failed:" + ar.cause()?.message)
+                }
             }
-            .onComplete {
-                LOGGER.info("Data initialization is completed...")
-            }
-            .onFailure { LOGGER.warning("Data initialization is failed:" + it.message) }
             .mapEmpty()
     }
 

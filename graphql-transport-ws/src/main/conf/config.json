@@ -1,0 +1,8 @@
+{
+  "http.port": 8080,
+  "db.host": "localhost",
+  "db.port": 5432,
+  "db.database": "blogdb",
+  "db.user": "user",
+  "db.password": "password"
+}
