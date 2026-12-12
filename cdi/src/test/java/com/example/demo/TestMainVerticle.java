@@ -10,9 +10,10 @@ import io.vertx.core.spi.VerticleFactory;
 import io.vertx.junit5.VertxExtension;
 import io.vertx.junit5.VertxTestContext;
 import jakarta.inject.Inject;
+import org.jboss.weld.junit5.EnableWeld;
 import org.jboss.weld.junit5.ExplicitParamInjection;
-import org.jboss.weld.junit5.auto.AddPackages;
-import org.jboss.weld.junit5.auto.EnableAutoWeld;
+import org.jboss.weld.junit5.WeldInitiator;
+import org.jboss.weld.junit5.WeldSetup;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -27,9 +28,8 @@ import java.util.logging.Logger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@EnableAutoWeld
+@EnableWeld
 @ExplicitParamInjection
-@AddPackages(DemoApplication.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(VertxExtension.class)
 public class TestMainVerticle {
@@ -51,6 +51,12 @@ public class TestMainVerticle {
         System.setProperty("db.user", postgres.getUsername());
         System.setProperty("db.password", postgres.getPassword());
     }
+
+    @WeldSetup
+    static final WeldInitiator weld = WeldInitiator.from(
+            WeldInitiator.createWeld().addPackage(false, DemoApplication.class)
+        )
+        .build();
 
     @Inject
     Vertx vertx;

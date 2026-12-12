@@ -1,3 +1,8 @@
+# Dependabot for the Vert.x sample modules, GitHub Actions, and Docker images.
+#
+# Maven updates are grouped by ecosystem (vertx, spring, kotlin, kotlintest,
+# smallrye, hibernate, testcontainers, testing, etc.) so related bumps land in
+# one PR instead of one-per-artifact.
 version: 2
 updates:
   - package-ecosystem: maven
@@ -13,15 +18,111 @@ updates:
       - /web
     schedule:
       interval: weekly
+    open-pull-requests-limit: 10
+    reviewers:
+      - "hantsy"
+    assignees:
+      - "hantsy"
+    labels:
+      - "dependencies"
+    # Keep Hibernate Reactive 4.x + ORM 7.x (Reactive 5 needs ORM 8)
+    # Keep Weld 6.x (Weld 7 is CDI 5.0)
+    ignore:
+      - dependency-name: "org.hibernate.orm:*"
+        versions: ["[8.0.0,)"]
+      - dependency-name: "org.hibernate.reactive:*"
+        versions: ["[5.0.0,)"]
+      - dependency-name: "org.jboss.weld*:*"
+        versions: ["[7.0.0,)"]
+      # weld-junit5 5.x pairs with Weld 6; 6.x (weld-junit-jupiter) is for Weld 7
+      - dependency-name: "org.jboss.weld:weld-junit5"
+        versions: ["[6.0.0,)"]
+      - dependency-name: "org.jboss.weld:weld-junit*"
+        versions: ["[6.0.0,)"]
     groups:
-      maven-dependencies:
+      vertx:
         patterns:
-          - "*"
+          - "io.vertx*:*"
+      spring:
+        patterns:
+          - "org.springframework*:*"
+      kotlin:
+        patterns:
+          - "org.jetbrains.kotlin*:*"
+          - "org.jetbrains.kotlinx*:*"
+      kotlintest:
+        patterns:
+          - "io.kotest*:*"
+      smallrye:
+        patterns:
+          - "io.smallrye*:*"
+      hibernate:
+        patterns:
+          - "org.hibernate*:*"
+          - "org.antlr:*"
+      testcontainers:
+        patterns:
+          - "org.testcontainers*:*"
+      testing:
+        patterns:
+          - "org.junit*:*"
+          - "org.assertj*:*"
+          - "org.postgresql:*"
+      jackson:
+        patterns:
+          - "tools.jackson*:*"
+          - "com.fasterxml.jackson*:*"
+      jakarta:
+        patterns:
+          - "jakarta.*:*"
+      cdi:
+        patterns:
+          - "org.jboss.weld*:*"
+      rxjava:
+        patterns:
+          - "io.reactivex*:*"
+      logging:
+        patterns:
+          - "org.slf4j*:*"
+          - "ch.qos.logback*:*"
+          - "org.apache.logging.log4j*:*"
+      apache-commons:
+        patterns:
+          - "org.apache.commons*:*"
+      maven-plugins:
+        patterns:
+          - "org.apache.maven.plugins*:*"
+          - "org.codehaus.mojo*:*"
+          - "org.projectlombok*:*"
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 10
+    reviewers:
+      - "hantsy"
+    assignees:
+      - "hantsy"
+    labels:
+      - "dependencies"
+    groups:
+      actions:
+        patterns:
+          - "*"
+
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 10
+    reviewers:
+      - "hantsy"
+    assignees:
+      - "hantsy"
+    labels:
+      - "dependencies"
+    groups:
+      docker:
+        patterns:
+          - "*"
