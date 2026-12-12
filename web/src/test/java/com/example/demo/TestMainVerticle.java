@@ -1,14 +1,19 @@
 package com.example.demo;
 
+import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.*;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.junit5.Timeout;
 import io.vertx.junit5.VertxExtension;
 import io.vertx.junit5.VertxTestContext;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -17,26 +22,48 @@ import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Testcontainers
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(VertxExtension.class)
 public class TestMainVerticle {
     private static final Logger LOGGER = Logger.getLogger(TestMainVerticle.class.getName());
+
+    @Container
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine")
+        .withDatabaseName("blogdb")
+        .withUsername("user")
+        .withPassword("password")
+        .withInitScript("init.sql");
+
     HttpClient client;
+    MainVerticle verticle;
 
     @BeforeAll
     void setup(Vertx vertx, VertxTestContext testContext) {
-        vertx.deployVerticle(new MainVerticle())
+        verticle = new MainVerticle();
+        var options = new DeploymentOptions().setConfig(dbConfig());
+        vertx.deployVerticle(verticle, options)
             .onComplete(
                 testContext.succeeding(
-                    id-> {
-                        LOGGER.log(Level.INFO, "deployed:{0}", new Object[]{ id});
-                        var options = new HttpClientOptions()
-                            .setDefaultPort(8888);
-                        this.client = vertx.createHttpClient(options);
+                    id -> {
+                        LOGGER.log(Level.INFO, "deployed:{0}", new Object[]{id});
+                        var clientOptions = new HttpClientOptions()
+                            .setDefaultPort(verticle.actualPort());
+                        this.client = vertx.createHttpClient(clientOptions);
                         testContext.completeNow();
                     }
                 )
             );
+    }
+
+    private JsonObject dbConfig() {
+        return new JsonObject()
+            .put("http.port", 0)
+            .put("db.host", postgres.getHost())
+            .put("db.port", postgres.getMappedPort(5432))
+            .put("db.database", postgres.getDatabaseName())
+            .put("db.user", postgres.getUsername())
+            .put("db.password", postgres.getPassword());
     }
 
     // Repeat this test 3 times

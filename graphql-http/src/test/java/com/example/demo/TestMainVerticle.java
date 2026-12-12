@@ -1,5 +1,6 @@
 package com.example.demo;
 
+import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Vertx;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientOptions;
@@ -7,38 +8,64 @@ import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import io.vertx.junit5.VertxExtension;
 import io.vertx.junit5.VertxTestContext;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Testcontainers
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(VertxExtension.class)
 @Slf4j
 public class TestMainVerticle {
 
-    HttpClient client;
+    @Container
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine")
+        .withDatabaseName("blogdb")
+        .withUsername("user")
+        .withPassword("password")
+        .withInitScript("init.sql");
 
-    @BeforeEach
+    HttpClient client;
+    MainVerticle verticle;
+
+    @BeforeAll
     void setup(Vertx vertx, VertxTestContext testContext) {
-        vertx.deployVerticle(new MainVerticle())
+        verticle = new MainVerticle();
+        var options = new DeploymentOptions().setConfig(dbConfig());
+        vertx.deployVerticle(verticle, options)
             .onComplete(testContext.succeeding(id -> {
                 log.debug("Deployed: {}", id);
-                var options = new HttpClientOptions()
-                    .setDefaultHost("localhost")
-                    .setDefaultPort(8080);
-                client = vertx.createHttpClient(options);
+                var clientOptions = new HttpClientOptions()
+                    .setDefaultPort(verticle.actualPort());
+                client = vertx.createHttpClient(clientOptions);
                 testContext.completeNow();
             }));
     }
 
+    private JsonObject dbConfig() {
+        return new JsonObject()
+            .put("http.port", 0)
+            .put("db.host", postgres.getHost())
+            .put("db.port", postgres.getMappedPort(5432))
+            .put("db.database", postgres.getDatabaseName())
+            .put("db.user", postgres.getUsername())
+            .put("db.password", postgres.getPassword());
+    }
+
     @Test
-    void getAllPosts(Vertx vertx, VertxTestContext testContext) throws Throwable {
+    void getAllPosts(Vertx vertx, VertxTestContext testContext) {
         var query = """
             query {
                 allPosts{
@@ -50,7 +77,7 @@ public class TestMainVerticle {
         client.request(HttpMethod.POST, "/graphql")
             .flatMap(req -> req.putHeader("Content-Type", "application/json")
                 .putHeader("Accept", "application/json")
-                .send(Json.encode(Map.of("query", query)))//have to use Json.encode to convert objects to json string.
+                .send(Json.encode(Map.of("query", query)))
                 .flatMap(HttpClientResponse::body)
             )
             .onComplete(
@@ -72,9 +99,8 @@ public class TestMainVerticle {
     }
 
     @Test
-    void createPost(Vertx vertx, VertxTestContext testContext) throws Throwable {
+    void createPost(Vertx vertx, VertxTestContext testContext) {
         String TITLE = "My post created by Vertx HttpClient";
-        //var creatPostQuery = "mutation newPost($input:CreatePostInput!){ createPost(createPostInput:$input)}";
         var creatPostQuery = """
             mutation newPost($input:CreatePostInput!){
                 createPost(createPostInput:$input)
@@ -93,7 +119,7 @@ public class TestMainVerticle {
                     log.info("sending encoded json: {}", encodedJson);
                     return req.putHeader("Content-Type", "application/json")
                         .putHeader("Accept", "application/json")
-                        .send(encodedJson)//have to use Json.encode to convert objects to json string.
+                        .send(encodedJson)
                         .flatMap(HttpClientResponse::body);
                 }
             )
@@ -115,7 +141,7 @@ public class TestMainVerticle {
                         .send(Json.encode(Map.of(
                             "query", postById,
                             "variables", Map.of("id", id.toString())
-                        )))//have to use Json.encode to convert objects to json string.
+                        )))
                         .flatMap(HttpClientResponse::body)
                     );
             })

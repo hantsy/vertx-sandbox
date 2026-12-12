@@ -33,6 +33,10 @@ class PostsHandler(private val posts: PostRepository) {
     suspend fun save(rc: RoutingContext) {
         //rc.getBodyAsJson().mapTo(PostForm.class)
         val body = rc.body().asJsonObject()
+            ?: run {
+                rc.response().setStatusCode(400).end().coAwait()
+                return
+            }
         LOGGER.log(Level.INFO, "request body: {0}", body)
         val (title, content) = body.mapTo(CreatePostCommand::class.java)
         val savedId = posts.save(Post(title = title, content = content))
@@ -47,6 +51,10 @@ class PostsHandler(private val posts: PostRepository) {
         val id = rc.pathParam("id") ?: throw IllegalArgumentException("Path param id is required")
         val uuid = UUID.fromString(id)
         val body = rc.body().asJsonObject()
+            ?: run {
+                rc.response().setStatusCode(400).end().coAwait()
+                return
+            }
         LOGGER.log(Level.INFO, "\npath param id: {0}\nrequest body: {1}", arrayOf(id, body))
         val (title, content) = body.mapTo(UpdatePostCommand::class.java)
         val existing: Post = posts.findById(uuid)

@@ -23,6 +23,7 @@
         <main.verticle>com.example.demo.MainVerticle</main.verticle>
         <launcher.class>io.vertx.launcher.application.VertxApplication</launcher.class>
         <assertj-core.version>3.27.7</assertj-core.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
         <jackson3.version>3.3.0</jackson3.version>
         <lombok.version>1.18.48</lombok.version>
         <slf4j.version>2.0.20</slf4j.version>
@@ -164,6 +165,18 @@
             <version>${assertj-core.version}</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <version>${testcontainers.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -219,8 +232,9 @@
                 <configuration>
                     <mainClass>${launcher.class}</mainClass>
                     <arguments>
-                        <argument>run</argument>
                         <argument>${main.verticle}</argument>
+                        <argument>-conf</argument>
+                        <argument>src/main/conf/config.json</argument>
                     </arguments>
                 </configuration>
             </plugin>

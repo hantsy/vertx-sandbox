@@ -23,7 +23,7 @@ public class DataInitializer {
         return new DataInitializer(client);
     }
 
-    public Future<Void> run() {
+    public Future<?> init() {
         LOGGER.info("Data initialization is starting...");
 
         Tuple first = Tuple.of("Hello Quarkus", "My first post of Quarkus");
@@ -40,7 +40,7 @@ public class DataInitializer {
             .onSuccess(data -> {
                     StreamSupport.stream(data.spliterator(), true)
                         .forEach(row -> LOGGER.log(Level.INFO, "saved data:{0}", new Object[]{row.toJson()}));
-                    LOGGER.info("Data initialization is done sucessfully...");
+                    LOGGER.info("Data initialization is done successfully...");
                 }
             )
             .onFailure(

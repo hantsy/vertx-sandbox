@@ -15,20 +15,44 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Testcontainers
 @SpringJUnitConfig(classes = DemoApplication.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(VertxExtension.class)
 public class TestMainVerticle {
     private static final Logger LOGGER = Logger.getLogger(TestMainVerticle.class.getName());
 
+    @Container
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine")
+        .withDatabaseName("blogdb")
+        .withUsername("user")
+        .withPassword("password");
+
+    static {
+        // Spring creates SessionFactory before @BeforeAll; start early so db.* props are available.
+        postgres.start();
+        System.setProperty("http.port", "0");
+        System.setProperty("db.host", postgres.getHost());
+        System.setProperty("db.port", String.valueOf(postgres.getMappedPort(5432)));
+        System.setProperty("db.database", postgres.getDatabaseName());
+        System.setProperty("db.user", postgres.getUsername());
+        System.setProperty("db.password", postgres.getPassword());
+    }
+
     @Autowired
     ApplicationContext context;
+
+    @Autowired
+    MainVerticle mainVerticle;
 
     Vertx vertx;
 
@@ -52,12 +76,11 @@ public class TestMainVerticle {
         testContext.completeNow();
     }
 
-
     @Test
     void testGetAll(VertxTestContext testContext) {
         LOGGER.log(Level.INFO, "running test: {0}", "testGetAll");
         var options = new HttpClientOptions()
-            .setDefaultPort(8888);
+            .setDefaultPort(mainVerticle.actualPort());
         var client = vertx.createHttpClient(options);
 
         client.request(HttpMethod.GET, "/posts")
@@ -68,7 +91,7 @@ public class TestMainVerticle {
                     testContext.verify(
                         () -> {
                             LOGGER.log(Level.INFO, "response buffer: {0}", new Object[]{buffer.toString()});
-                            assertThat(buffer.toJsonArray().size()).isGreaterThan(0);
+                            assertThat(buffer.toJsonArray().size()).isEqualTo(2);
                             testContext.completeNow();
                         }
                     ),
@@ -78,6 +101,4 @@ public class TestMainVerticle {
                 }
             );
     }
-
-
 }

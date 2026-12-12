@@ -8,16 +8,10 @@ import java.util.logging.Logger
 
 class PostsHandler(val posts: PostRepository) {
     fun all(rc: RoutingContext) {
-//        var params = rc.queryParams();
-//        var q = params.get("q");
-//        var limit = params.get("limit") == null ? 10 : Integer.parseInt(params.get("q"));
-//        var offset = params.get("offset") == null ? 0 : Integer.parseInt(params.get("offset"));
-//        LOGGER.log(Level.INFO, " find by keyword: q={0}, limit={1}, offset={2}", new Object[]{q, limit, offset});
         posts.findAll()
             .onSuccess {
                 rc.response().end(Json.encode(it))
             }
-
     }
 
     fun getById(rc: RoutingContext) {
@@ -29,8 +23,11 @@ class PostsHandler(val posts: PostRepository) {
     }
 
     fun save(rc: RoutingContext) {
-        //rc.getBodyAsJson().mapTo(PostForm.class)
         val body = rc.body().asJsonObject()
+        if (body == null) {
+            rc.response().setStatusCode(400).end()
+            return
+        }
         LOGGER.log(Level.INFO, "request body: {0}", body)
         val (title, content) = body.mapTo(CreatePostCommand::class.java)
         posts.save(Post(title = title, content = content))
@@ -46,6 +43,10 @@ class PostsHandler(val posts: PostRepository) {
         val params = rc.pathParams()
         val id = params["id"]
         val body = rc.body().asJsonObject()
+        if (body == null) {
+            rc.response().setStatusCode(400).end()
+            return
+        }
         LOGGER.log(Level.INFO, "\npath param id: {0}\nrequest body: {1}", arrayOf(id, body))
         val (title, content) = body.mapTo(CreatePostCommand::class.java)
         posts.findById(UUID.fromString(id))

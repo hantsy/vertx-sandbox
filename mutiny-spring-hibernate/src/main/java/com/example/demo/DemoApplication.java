@@ -1,5 +1,6 @@
 package com.example.demo;
 
+import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.VerticleFactory;
 import io.vertx.mutiny.core.Vertx;
 import org.hibernate.reactive.mutiny.Mutiny;
@@ -9,6 +10,8 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 
 import jakarta.persistence.Persistence;
+import java.util.HashMap;
+import java.util.Map;
 
 @Configuration
 @ComponentScan
@@ -32,7 +35,12 @@ public class DemoApplication {
 
     @Bean
     public Mutiny.SessionFactory sessionFactory() {
-        return Persistence.createEntityManagerFactory("blogPU")
+        AppConfig appConfig = AppConfig.from(new JsonObject());
+        Map<String, Object> props = new HashMap<>();
+        props.put("jakarta.persistence.jdbc.url", appConfig.jdbcUrl());
+        props.put("jakarta.persistence.jdbc.user", appConfig.dbUser());
+        props.put("jakarta.persistence.jdbc.password", appConfig.dbPassword());
+        return Persistence.createEntityManagerFactory("blogPU", props)
             .unwrap(Mutiny.SessionFactory.class);
     }
 }

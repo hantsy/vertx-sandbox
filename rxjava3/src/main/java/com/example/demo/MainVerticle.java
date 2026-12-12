@@ -1,52 +1,51 @@
 package com.example.demo;
 
 import io.reactivex.rxjava3.core.Completable;
-import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.rxjava3.core.AbstractVerticle;
+import io.vertx.rxjava3.core.http.HttpServer;
 import io.vertx.rxjava3.ext.web.Router;
 import io.vertx.rxjava3.ext.web.handler.BodyHandler;
 import io.vertx.rxjava3.pgclient.PgBuilder;
 import io.vertx.rxjava3.sqlclient.Pool;
-import io.vertx.sqlclient.PoolOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class MainVerticle extends AbstractVerticle {
     private static final Logger log = LoggerFactory.getLogger(MainVerticle.class);
 
+    private HttpServer server;
 
     @Override
     public Completable rxStart() {
         log.info("Starting HTTP server...");
 
-        //Create a PgPool instance
-        var pgPool = pgPool();
+        var appConfig = AppConfig.from(config());
 
-        //Creating PostRepository
+        var pgPool = pgPool(appConfig);
+
         var postRepository = PostRepository.create(pgPool);
 
-        //Creating PostHandler
         var postHandlers = PostsHandler.create(postRepository);
 
-        // Initializing the sample data
         var initializer = DataInitializer.create(pgPool);
 
-        // Configure routes
         var router = routes(postHandlers);
 
-        // Create the HTTP server and return the future
-        return initializer.run()
+        return initializer.init()
             .andThen(vertx.createHttpServer()
                 .requestHandler(router)
-                .rxListen(8888)
-                .doOnSuccess(server -> {
-                    log.info("HTTP server started on port " + server.actualPort());
+                .rxListen(appConfig.httpPort())
+                .doOnSuccess(s -> {
+                    this.server = s;
+                    log.info("HTTP server started on port {}", s.actualPort());
                 })
-                .doOnError(throwable -> {
-                    log.error("Failed to start HTTP server:" + throwable.getMessage());
-                })
+                .doOnError(throwable -> log.error("Failed to start HTTP server: {}", throwable.getMessage()))
                 .ignoreElement()
             );
+    }
+
+    public int actualPort() {
+        return server == null ? -1 : server.actualPort();
     }
 
     @Override
@@ -55,39 +54,10 @@ public class MainVerticle extends AbstractVerticle {
         return super.rxStop();
     }
 
-    //create routes
     private Router routes(PostsHandler handlers) {
 
-        // Create a Router
         Router router = Router.router(vertx);
-        // register BodyHandler globally.
-        //router.route().handler(BodyHandler.create());
         router.get("/posts").produces("application/json").handler(handlers::all);
-
-//        SchemaRouter schemaRouter = SchemaRouter.create(vertx, new SchemaRouterOptions());
-//        SchemaParser schemaParser = SchemaParser.createDraft201909SchemaParser(schemaRouter);
-//
-//        ObjectSchemaBuilder bodySchemaBuilder = objectSchema()
-//            .requiredProperty("title", stringSchema().with(minLength(5)).with(maxLength(100)))
-//            .requiredProperty("content", stringSchema().with(minLength(10)).with(maxLength(2000)));
-//
-//        ValidationHandler validation = ValidationHandler
-//            .builder(schemaParser)
-//            //.queryParameter(param("parameterName", intSchema()))
-//            //.pathParameter(param("pathParam", numberSchema()))
-//            .body(Bodies.json(bodySchemaBuilder))
-//            //.body(Bodies.formUrlEncoded(bodySchemaBuilder))
-//            .predicate(RequestPredicate.BODY_REQUIRED)
-//            .build();
-//
-//        Handler<RoutingContext> validationFailureHandler = (RoutingContext rc) -> {
-//            if (rc.failure() instanceof BodyProcessorException exception) {
-//                rc.response()
-//                    .setStatusCode(400)
-//                    .end("validation failed.");
-//                //.end(exception.toJson().encode());
-//            }
-//        };
 
         router.post("/posts").consumes("application/json")
             .handler(BodyHandler.create())
@@ -110,21 +80,10 @@ public class MainVerticle extends AbstractVerticle {
         return router;
     }
 
-    private Pool pgPool() {
-        PgConnectOptions connectOptions = new PgConnectOptions()
-            .setPort(5432)
-            .setHost("localhost")
-            .setDatabase("blogdb")
-            .setUser("user")
-            .setPassword("password");
-
-        // Pool Options
-        PoolOptions poolOptions = new PoolOptions().setMaxSize(5);
-
-        // Create the pool from the data object
+    private Pool pgPool(AppConfig appConfig) {
         return PgBuilder.pool()
-            .with(poolOptions)
-            .connectingTo(connectOptions)
+            .with(appConfig.poolOptions())
+            .connectingTo(appConfig.pgConnectOptions())
             .using(vertx)
             .build();
     }

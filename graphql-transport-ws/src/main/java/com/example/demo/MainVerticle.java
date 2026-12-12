@@ -20,6 +20,7 @@ import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
 import io.vertx.core.Future;
 import io.vertx.core.VerticleBase;
+import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
@@ -31,9 +32,7 @@ import io.vertx.ext.web.handler.graphql.UploadScalar;
 import io.vertx.ext.web.handler.graphql.ws.GraphQLWSHandler;
 import io.vertx.ext.web.handler.graphql.ws.GraphQLWSOptions;
 import io.vertx.pgclient.PgBuilder;
-import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.Pool;
-import io.vertx.sqlclient.PoolOptions;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.dataloader.DataLoaderRegistry;
@@ -53,14 +52,17 @@ import static io.vertx.core.http.HttpMethod.POST;
 @Slf4j
 public class MainVerticle extends VerticleBase {
 
+    private HttpServer server;
 
     @Override
     public Future<?> start() throws Exception {
         log.info("Starting HTTP server...");
         //setupLogging();
 
+        var appConfig = AppConfig.from(config());
+
         //Create a PgPool instance
-        var pgPool = pgPool();
+        var pgPool = pgPool(appConfig);
 
         // instantiate repos
         var postRepository = new PostRepository(pgPool);
@@ -89,14 +91,20 @@ public class MainVerticle extends VerticleBase {
 
         // Initializing the sample data, then start the HTTP server
         var initializer = new DataInitializer(postRepository, commentRepository, authorRepository);
-        return initializer.run()
+        return initializer.init()
                 .compose(v -> vertx.createHttpServer(httpServerOptions)
                         .requestHandler(router)
-                        .listen(8080)
-                        .onSuccess(server -> log.info("HTTP server started on port {}", server.actualPort()))
+                        .listen(appConfig.httpPort())
+                        .onSuccess(s -> {
+                            this.server = s;
+                            log.info("HTTP server started on port {}", s.actualPort());
+                        })
                         .onFailure(event -> log.info("Failed to start HTTP server: {}", event.getMessage()))
-                        .mapEmpty()
                 );
+    }
+
+    public int actualPort() {
+        return server == null ? -1 : server.actualPort();
     }
 
     //create routes
@@ -234,21 +242,10 @@ public class MainVerticle extends VerticleBase {
                 .build();
     }
 
-    private Pool pgPool() {
-        PgConnectOptions connectOptions = new PgConnectOptions()
-                .setPort(5432)
-                .setHost("localhost")
-                .setDatabase("blogdb")
-                .setUser("user")
-                .setPassword("password");
-
-        // Pool Options
-        PoolOptions poolOptions = new PoolOptions().setMaxSize(5);
-
-        // Create the pool from the data object
+    private Pool pgPool(AppConfig appConfig) {
         return PgBuilder.pool()
-                .with(poolOptions)
-                .connectingTo(connectOptions)
+                .with(appConfig.poolOptions())
+                .connectingTo(appConfig.pgConnectOptions())
                 .using(vertx)
                 .build();
     }

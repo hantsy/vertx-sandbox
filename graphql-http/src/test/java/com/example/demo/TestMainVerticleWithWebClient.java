@@ -1,19 +1,24 @@
 package com.example.demo;
 
+import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.client.HttpResponse;
 import io.vertx.ext.web.client.WebClient;
 import io.vertx.ext.web.client.WebClientOptions;
-import io.vertx.ext.web.multipart.MultipartForm;
 import io.vertx.junit5.VertxExtension;
 import io.vertx.junit5.VertxTestContext;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.HashMap;
 import java.util.List;
@@ -21,27 +26,48 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@Testcontainers
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(VertxExtension.class)
 @Slf4j
 public class TestMainVerticleWithWebClient {
 
-    WebClient client;
+    @Container
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine")
+        .withDatabaseName("blogdb")
+        .withUsername("user")
+        .withPassword("password")
+        .withInitScript("init.sql");
 
-    @BeforeEach
+    WebClient client;
+    MainVerticle verticle;
+
+    @BeforeAll
     void setup(Vertx vertx, VertxTestContext testContext) {
-        vertx.deployVerticle(new MainVerticle())
+        verticle = new MainVerticle();
+        var options = new DeploymentOptions().setConfig(dbConfig());
+        vertx.deployVerticle(verticle, options)
             .onComplete(testContext.succeeding(id -> {
                 log.debug("Deployed: {}", id);
-                var options = new WebClientOptions()
-                    .setDefaultHost("localhost")
-                    .setDefaultPort(8080);
-                client = WebClient.create(vertx, options);
+                var clientOptions = new WebClientOptions()
+                    .setDefaultPort(verticle.actualPort());
+                client = WebClient.create(vertx, clientOptions);
                 testContext.completeNow();
             }));
     }
 
+    private JsonObject dbConfig() {
+        return new JsonObject()
+            .put("http.port", 0)
+            .put("db.host", postgres.getHost())
+            .put("db.port", postgres.getMappedPort(5432))
+            .put("db.database", postgres.getDatabaseName())
+            .put("db.user", postgres.getUsername())
+            .put("db.password", postgres.getPassword());
+    }
+
     @Test
-    void getAllPosts(Vertx vertx, VertxTestContext testContext) throws Throwable {
+    void getAllPosts(Vertx vertx, VertxTestContext testContext) {
         var query = """
             query {
                 allPosts{
@@ -68,9 +94,8 @@ public class TestMainVerticleWithWebClient {
     }
 
     @Test
-    void createPost(Vertx vertx, VertxTestContext testContext) throws Throwable {
+    void createPost(Vertx vertx, VertxTestContext testContext) {
         String TITLE = "My post created by Vertx HttpClient";
-        //var creatPostQuery = "mutation newPost($input:CreatePostInput!){ createPost(createPostInput:$input)}";
         var creatPostQuery = """
             mutation newPost($input:CreatePostInput!){
                 createPost(createPostInput:$input)
@@ -127,7 +152,7 @@ public class TestMainVerticleWithWebClient {
     //@Test
     public void testFileUpload(Vertx vertx, VertxTestContext testContext) throws Exception {
         Buffer fileBuf = vertx.fileSystem().readFileBlocking("test.txt");
-        MultipartForm form = MultipartForm.create();
+        var form = io.vertx.ext.web.multipart.MultipartForm.create();
         String query = """
             mutation upload($file:Upload!){
                 upload(file:$file)
