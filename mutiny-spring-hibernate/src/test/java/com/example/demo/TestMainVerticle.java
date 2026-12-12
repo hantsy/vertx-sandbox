@@ -13,53 +13,32 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
-import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@Testcontainers
-@SpringJUnitConfig(classes = DemoApplication.class)
+@SpringBootTest(properties = "http.port=0")
+@Import(TestcontainersConfiguration.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @ExtendWith(VertxExtension.class)
 public class TestMainVerticle {
     private static final Logger LOGGER = Logger.getLogger(TestMainVerticle.class.getName());
 
-    @Container
-    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine")
-        .withDatabaseName("blogdb")
-        .withUsername("user")
-        .withPassword("password");
-
-    static {
-        // Spring creates SessionFactory before @BeforeAll; start early so db.* props are available.
-        postgres.start();
-        System.setProperty("http.port", "0");
-        System.setProperty("db.host", postgres.getHost());
-        System.setProperty("db.port", String.valueOf(postgres.getMappedPort(5432)));
-        System.setProperty("db.database", postgres.getDatabaseName());
-        System.setProperty("db.user", postgres.getUsername());
-        System.setProperty("db.password", postgres.getPassword());
-    }
-
-    @Autowired
-    ApplicationContext context;
-
     @Autowired
     MainVerticle mainVerticle;
 
+    @Autowired
     Vertx vertx;
+
+    @Autowired
+    VerticleFactory factory;
 
     @BeforeAll
     public void setupAll(VertxTestContext testContext) {
-        vertx = context.getBean(Vertx.class);
-        var factory = context.getBean(VerticleFactory.class);
         vertx.deployVerticle(factory.prefix() + ":" + MainVerticle.class.getName())
             .subscribe()
             .with(id -> {

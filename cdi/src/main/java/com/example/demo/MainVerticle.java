@@ -17,19 +17,13 @@ public class MainVerticle extends VerticleBase {
 
     private final PostsHandler postsHandler;
     private final DataInitializer dataInitializer;
-    private final HttpListenPort listenPort;
 
     private HttpServer server;
 
     @Inject
-    public MainVerticle(
-        PostsHandler postsHandler,
-        DataInitializer dataInitializer,
-        HttpListenPort listenPort
-    ) {
+    public MainVerticle(PostsHandler postsHandler, DataInitializer dataInitializer) {
         this.postsHandler = postsHandler;
         this.dataInitializer = dataInitializer;
-        this.listenPort = listenPort;
     }
 
     @Override
@@ -46,7 +40,6 @@ public class MainVerticle extends VerticleBase {
                 .listen(appConfig.httpPort())
                 .onSuccess(s -> {
                     this.server = s;
-                    listenPort.set(s.actualPort());
                     LOGGER.log(Level.INFO, "HTTP server started on port " + s.actualPort());
                 })
                 .onFailure(event -> LOGGER.log(Level.SEVERE, "Failed to start HTTP server:" + event.getMessage()))

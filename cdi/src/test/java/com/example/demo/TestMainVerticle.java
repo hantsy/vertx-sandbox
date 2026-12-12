@@ -22,6 +22,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -64,13 +66,13 @@ public class TestMainVerticle {
     @Inject
     VerticleFactory factory;
 
-    @Inject
-    HttpListenPort listenPort;
+    int httpPort;
 
     @BeforeAll
-    public void setupAll(VertxTestContext testContext) {
+    public void setupAll(VertxTestContext testContext) throws IOException {
+        httpPort = freePort();
         var options = new DeploymentOptions().setConfig(
-            new JsonObject().put("http.port", 0)
+            new JsonObject().put("http.port", httpPort)
         );
         vertx.deployVerticle(factory.prefix() + ":" + MainVerticle.class.getName(), options)
             .onSuccess(id -> {
@@ -90,7 +92,7 @@ public class TestMainVerticle {
     void testGetAll(VertxTestContext testContext) {
         LOGGER.log(Level.INFO, "running test: {0}", "testGetAll");
         var options = new HttpClientOptions()
-            .setDefaultPort(listenPort.port());
+            .setDefaultPort(httpPort);
         var client = vertx.createHttpClient(options);
 
         client.request(HttpMethod.GET, "/posts")
@@ -104,5 +106,11 @@ public class TestMainVerticle {
                 )
             )
             .onFailure(testContext::failNow);
+    }
+
+    private static int freePort() throws IOException {
+        try (var socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
     }
 }

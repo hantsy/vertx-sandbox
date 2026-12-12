@@ -16,19 +16,20 @@ public class MainVerticle extends AbstractVerticle {
 
     private final PostsHandler postHandlers;
     private final DataInitializer initializer;
+    private final AppConfig appConfig;
 
     private HttpServer server;
 
-    public MainVerticle(PostsHandler postHandlers, DataInitializer initializer) {
+    public MainVerticle(PostsHandler postHandlers, DataInitializer initializer, AppConfig appConfig) {
         this.postHandlers = postHandlers;
         this.initializer = initializer;
+        this.appConfig = appConfig;
     }
 
     @Override
     public Uni<Void> asyncStart() {
         LOGGER.log(Level.INFO, "Starting HTTP server...");
 
-        var appConfig = AppConfig.from(config());
         var router = routes(postHandlers);
 
         return initializer.init()

@@ -1,28 +1,27 @@
 package com.example.demo;
 
-import io.vertx.core.json.JsonObject;
 import io.vertx.core.spi.VerticleFactory;
 import io.vertx.mutiny.core.Vertx;
-import org.hibernate.reactive.mutiny.Mutiny;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.ComponentScan;
-import org.springframework.context.annotation.Configuration;
-
 import jakarta.persistence.Persistence;
+import org.hibernate.reactive.mutiny.Mutiny;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+
 import java.util.HashMap;
 import java.util.Map;
 
-@Configuration
-@ComponentScan
+@SpringBootApplication
 public class DemoApplication {
 
     public static void main(String[] args) {
-        var context = new AnnotationConfigApplicationContext(DemoApplication.class);
-        var vertx = context.getBean(Vertx.class);
-        var factory = context.getBean(VerticleFactory.class);
-
-        // deploy MainVerticle via verticle identifier name
+        ConfigurableApplicationContext context = SpringApplication.run(DemoApplication.class, args);
+        Vertx vertx = context.getBean(Vertx.class);
+        VerticleFactory factory = context.getBean(VerticleFactory.class);
         vertx.deployVerticleAndAwait(factory.prefix() + ":" + MainVerticle.class.getName());
     }
 
@@ -34,13 +33,18 @@ public class DemoApplication {
     }
 
     @Bean
-    public Mutiny.SessionFactory sessionFactory() {
-        AppConfig appConfig = AppConfig.from(new JsonObject());
+    @DependsOnDatabaseInitialization
+    public Mutiny.SessionFactory sessionFactory(JdbcConnectionDetails jdbc) {
         Map<String, Object> props = new HashMap<>();
-        props.put("jakarta.persistence.jdbc.url", appConfig.jdbcUrl());
-        props.put("jakarta.persistence.jdbc.user", appConfig.dbUser());
-        props.put("jakarta.persistence.jdbc.password", appConfig.dbPassword());
+        props.put("jakarta.persistence.jdbc.url", jdbc.getJdbcUrl());
+        props.put("jakarta.persistence.jdbc.user", jdbc.getUsername());
+        props.put("jakarta.persistence.jdbc.password", jdbc.getPassword());
         return Persistence.createEntityManagerFactory("blogPU", props)
             .unwrap(Mutiny.SessionFactory.class);
+    }
+
+    @Bean
+    public AppConfig appConfig(Environment environment) {
+        return AppConfig.fromEnvironment(environment);
     }
 }

@@ -3,6 +3,7 @@ package com.example.demo;
 import io.vertx.core.json.JsonObject;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.sqlclient.PoolOptions;
+import org.springframework.core.env.Environment;
 
 public final class AppConfig {
 
@@ -20,6 +21,19 @@ public final class AppConfig {
         this.dbDatabase = dbDatabase;
         this.dbUser = dbUser;
         this.dbPassword = dbPassword;
+    }
+
+    public static AppConfig fromEnvironment(Environment environment) {
+        return new AppConfig(
+            environment.getProperty("http.port", Integer.class, 8888),
+            environment.getProperty("db.host", "localhost"),
+            environment.getProperty("db.port", Integer.class, 5432),
+            environment.getProperty("db.database", "blogdb"),
+            environment.getProperty("spring.datasource.username",
+                environment.getProperty("db.user", "user")),
+            environment.getProperty("spring.datasource.password",
+                environment.getProperty("db.password", "password"))
+        );
     }
 
     public static AppConfig from(JsonObject config) {
