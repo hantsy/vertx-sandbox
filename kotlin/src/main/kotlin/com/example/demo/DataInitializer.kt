@@ -2,7 +2,6 @@ package com.example.demo
 
 import io.vertx.core.Future
 import io.vertx.sqlclient.*
-import java.util.logging.Level
 import java.util.logging.Logger
 
 class DataInitializer(private val client: Pool) {
@@ -22,13 +21,13 @@ class DataInitializer(private val client: Pool) {
                         conn.query("SELECT * FROM posts").execute()
                     }
             }
-            .onSuccess { data: RowSet<Row> ->
-                data.forEach { row ->
-                    LOGGER.log(Level.INFO, "saved data:{0}", row.toJson())
+            .onComplete { ar ->
+                if (ar.succeeded()) {
+                    LOGGER.info("Data initialization is done successfully...")
+                } else {
+                    LOGGER.warning("Data initialization is failed:" + ar.cause()?.message)
                 }
-                LOGGER.info("Data initialization is done successfully...")
             }
-            .onFailure { LOGGER.warning("Data initialization is failed:" + it.message) }
             .mapEmpty()
     }
 
